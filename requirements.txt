@@ -1,0 +1,6 @@
+# Python packages for the ALERTCalifornia camera demo
+# (cameras-live-view/alertcalifornia_cameras_demo.ipynb)
+requests>=2.31
+pandas>=2.0
+folium>=0.15
+ipykernel>=6.29

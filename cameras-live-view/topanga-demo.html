@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALERTCalifornia cameras · Topanga</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --bg: #f6f5f2; --ink: #1c1b19; --muted: #6b675f; --line: #dedbd3; --card: #fff;
+    --accent: #d94801; --blue: #2b6cb0; --warn: #a15c00;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    height: 100vh; display: flex; flex-direction: column;
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink); background: var(--bg);
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+    padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 17px; margin: 0; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .grow { flex: 1 1 260px; min-width: 0; }
+  #status { font-size: 12.5px; color: var(--muted); text-align: right; }
+  #status.error { color: #b42318; }
+  button#refresh {
+    font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer;
+  }
+  button#refresh:disabled { background: #e8e6e0; border-color: var(--line); color: var(--muted); cursor: default; }
+  button#refresh:not(:disabled):hover { filter: brightness(1.08); }
+  button:focus-visible, a:focus-visible, .card:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(320px, 40%) 1fr; }
+  #map { height: 100%; min-height: 320px; background: #e5e3dc; }
+  #cards {
+    overflow: auto; padding: 12px; display: grid; align-content: start; gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-rows: max-content;
+  }
+  #empty { grid-column: 1 / -1; color: var(--muted); padding: 24px 8px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    transition: box-shadow .15s, outline-color .15s; align-self: start;
+  }
+  .card.hl { outline: 3px solid var(--accent); outline-offset: -1px; box-shadow: 0 4px 16px rgba(217,72,1,.28); }
+  .imgwrap { position: relative; width: 100%; padding-top: 56.25%; background: #d9d6cd; cursor: zoom-in; }
+  .imgwrap img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .imgwrap .zoom { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11.5px; padding: 2px 8px; border-radius: 10px; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .card:hover .zoom, .card:focus .zoom { opacity: 1; }
+  .imgwrap .msg {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 12.5px; pointer-events: none;
+  }
+  .imgwrap.loading .msg.load, .imgwrap.failed .msg.fail { display: flex; }
+  .imgwrap.failed img { visibility: hidden; }
+  .imgwrap.flash::after {
+    content: ""; position: absolute; inset: 0; border: 3px solid #2f9e44; pointer-events: none;
+    animation: flash .9s ease-out forwards;
+  }
+  @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+  .meta { padding: 8px 10px 10px; display: grid; gap: 2px; }
+  .meta strong { font-size: 14px; }
+  .meta .line { font-size: 12.5px; color: var(--muted); }
+  .meta .stale { color: var(--warn); font-weight: 600; }
+  .meta a { font-size: 12.5px; color: var(--blue); text-decoration: none; }
+  .meta a:hover { text-decoration: underline; }
+
+  .legend {
+    background: rgba(255,255,255,.94); padding: 8px 10px; border-radius: 8px; font-size: 12px;
+    line-height: 1.7; box-shadow: 0 1px 6px rgba(0,0,0,.25);
+  }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+  .legend i.wedge { border-radius: 2px; background: rgba(217,72,1,.3); border: 1px solid var(--accent); box-shadow: none; }
+
+  #lb { position: fixed; inset: 0; z-index: 2000; display: none; background: rgba(15,14,12,.92); color: #fff; flex-direction: column; }
+  #lb.open { display: flex; }
+  #lb .bar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; flex-wrap: wrap; }
+  #lb .bar strong { font-size: 16px; } #lb .bar .m { color: #cfcac0; font-size: 13px; flex: 1; min-width: 160px; }
+  #lb .bar a { color: #9cc4f5; font-size: 13px; }
+  #lb button { font: inherit; color: #fff; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.3); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  #lb button:hover { background: rgba(255,255,255,.26); }
+  #lb .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 16px; position: relative; }
+  #lb img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; background: #000; }
+  #lb .stage .msg { position: absolute; color: #cfcac0; }
+  footer { padding: 6px 16px; font-size: 11.5px; color: var(--muted); background: #fff; border-top: 1px solid var(--line); }
+
+  @media (max-width: 900px) {
+    body { height: auto; }
+    main { display: block; }
+    #map { height: 46vh; }
+    #cards { overflow: visible; }
+    #status { text-align: left; }
+  }
+  @media (prefers-reduced-motion: reduce) { .imgwrap.flash::after { animation: none; opacity: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="grow">
+    <h1 id="title">ALERTCalifornia cameras</h1>
+      </div>
+  <div id="status" role="status" aria-live="polite">Loading cameras…</div>
+  <button id="refresh" type="button" disabled>Refresh images</button>
+</header>
+
+<main>
+  <div id="map" aria-label="Map of camera locations"></div>
+  <section id="cards" aria-label="Latest camera images"></section>
+</main>
+
+<div id="lb" role="dialog" aria-modal="true" aria-label="Camera image viewer">
+  <div class="bar">
+    <button type="button" id="lbPrev" aria-label="Previous camera">&larr; Prev</button>
+    <button type="button" id="lbNext" aria-label="Next camera">Next &rarr;</button>
+    <div class="m"><strong id="lbName"></strong> <span id="lbMeta"></span></div>
+    <a id="lbLink" target="_blank" rel="noopener">Open live page ↗</a>
+    <button type="button" id="lbReload">Reload frame</button>
+    <button type="button" id="lbClose" aria-label="Close">Close ✕</button>
+  </div>
+  <div class="stage"><div class="msg" id="lbMsg">Loading…</div><img id="lbImg" alt=""></div>
+</div>
+
+<footer>
+  Camera data and imagery: ALERTCalifornia | UC San Diego, shared through the ArcGIS Living Atlas
+  (<a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" target="_blank" rel="noopener">CC BY-NC-ND 4.0</a>:
+  non-commercial use, no modification). These are still frames, not live video, and cover California only.
+  Basemaps &copy; Esri and contributors.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- configuration ---------- */
+  const SERVICE = 'https://services8.arcgis.com/X84q166Srnyl4JMV/arcgis/rest/services/ALERTCalifornia_Camera_Feed/FeatureServer';
+  const CENTER = [34.093, -118.600];                       // Topanga (lat, lon): distances are measured from here
+  const DEFAULT_BBOX = [-118.75, 33.97, -118.45, 34.21];   // west, south, east, north: Topanga plus a buffer (~12 km)
+  const MAX_CAMERAS = 20;                                  // show at most this many, nearest to the centre first
+  const PAGE_SIZE = 50;                                    // the service's maxRecordCount
+  const COOLDOWN_S = 10;                                   // minimum gap between manual refreshes
+
+  // Optional override:  index.html?bbox=west,south,east,north
+  function parseBbox(s) {
+    if (!s) return null;
+    const p = s.split(',').map(Number);
+    if (p.length !== 4 || p.some(n => !Number.isFinite(n))) return null;
+    const [w, so, e, n] = p;
+    if (!(w < e && so < n) || w < -180 || e > 180 || so < -90 || n > 90) return null;
+    return p;
+  }
+  const qs = new URLSearchParams(location.search);
+  const custom = parseBbox(qs.get('bbox'));
+  const BBOX = custom || DEFAULT_BBOX;
+  const AREA = custom ? 'Custom area' : 'Topanga';
+  const MAXC = Math.max(1, Math.min(60, Number(qs.get('max')) || MAX_CAMERAS));
+  const CTR = custom ? [(BBOX[1] + BBOX[3]) / 2, (BBOX[0] + BBOX[2]) / 2] : CENTER;
+  const distKm = (lat, lon) => Math.hypot((lat - CTR[0]) * 111.2, (lon - CTR[1]) * 111.2 * Math.cos(CTR[0] * Math.PI / 180));
+  const COUNTY = { losangeles: 'Los Angeles', ventura: 'Ventura' };
+
+  /* ---------- small helpers ---------- */
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const safeUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : null; } catch { return null; } };
+  const withBuster = u => u + (u.includes('?') ? '&' : '?') + 't=' + Date.now();
+  const parseTime = s => { const t = Date.parse(String(s || '').replace(' ', 'T')); return Number.isFinite(t) ? t : null; };
+  const prettyCounty = c => COUNTY[c] || (c ? c.charAt(0).toUpperCase() + c.slice(1) : '');
+  const minutesAgo = ms => ms == null ? null : Math.max(0, Math.round((Date.now() - ms) / 60000));
+  function ago(ms) {
+    const m = minutesAgo(ms);
+    if (m == null) return 'unknown';
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    return h < 48 ? h + ' h ago' : Math.round(h / 24) + ' d ago';
+  }
+
+  /* ---------- service queries (server-side bounding box) ---------- */
+  async function pagedQuery(layer, extra) {
+    const out = [];
+    for (let i = 0; i < 40; i++) {
+      const params = new URLSearchParams({
+        where: '1=1', geometry: BBOX.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326',
+        spatialRel: 'esriSpatialRelIntersects', outSR: '4326', orderByFields: 'OBJECTID', f: 'geojson',
+        resultOffset: String(out.length), resultRecordCount: String(PAGE_SIZE), ...extra
+      });
+      const r = await fetch(`${SERVICE}/${layer}/query?${params}`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if (j.error) throw new Error(j.error.message || 'Service error');
+      const f = j.features || [];
+      out.push(...f);
+      if (!(j.properties && j.properties.exceededTransferLimit) || !f.length) break;
+    }
+    return out;
+  }
+  const fetchCameras = () => pagedQuery(0, { outFields: '*' });
+  const fetchViewsheds = () => pagedQuery(1, { outFields: 'cameraName', maxAllowableOffset: '0.0005', geometryPrecision: '5' });
+
+  /* ---------- state ---------- */
+  let cams = new Map();        // OBJECTID -> camera
+  let sites = new Map();       // siteId -> { id, lat, lon, ids[], marker }
+  let viewsheds = new Map();   // cameraName -> [GeoJSON features]
+  const cardEls = new Map();   // OBJECTID -> card element
+  let hovered = null, pinned = null;   // each: { site, ids:Set }
+  let busy = false, firstLoad = true, lastChecked = null, offlineCount = 0;
+
+  function norm(f) {
+    const p = f.properties, [lon, lat] = f.geometry.coordinates;
+    return {
+      id: p.OBJECTID, name: p.cameraName || 'Camera', site: p.siteId || ('site-' + p.OBJECTID),
+      county: prettyCounty(p.county), online: p.isOnline === 'online', viewMs: parseTime(p.viewTime),
+      cameraURL: safeUrl(p.cameraURL), imageURL: safeUrl(p.imageURL), lat, lon, km: distKm(lat, lon)
+    };
+  }
+
+  /* ---------- map ---------- */
+  const map = L.map('map');
+  const esri = (name, attr) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`,
+    { maxZoom: 19, attribution: attr || 'Tiles &copy; Esri' });
+  const streets = esri('World_Street_Map').addTo(map);
+  const topo = esri('World_Topo_Map');
+  const imagery = esri('World_Imagery', 'Tiles &copy; Esri, Maxar, Earthstar Geographics');
+  L.control.layers({ 'Street map': streets, 'Terrain': topo, 'Satellite': imagery }, null, { position: 'topright' }).addTo(map);
+  L.control.scale({ imperial: true, metric: true }).addTo(map);
+  map.createPane('viewsheds').style.zIndex = 390;     // under the markers, above the tiles
+  const vsLayer = L.layerGroup().addTo(map);
+  const markerLayer = L.layerGroup().addTo(map);
+  const [W, S, E, N] = BBOX;
+  L.rectangle([[S, W], [N, E]], { color: '#555', weight: 1.5, dashArray: '6 4', fill: false, interactive: false }).addTo(map);
+  map.fitBounds([[S, W], [N, E]], { padding: [10, 10] });
+  map.on('click', () => { pinned = null; paint(); });
+
+  const legend = L.control({ position: 'bottomleft' });
+  legend.onAdd = () => {
+    const d = L.DomUtil.create('div', 'legend');
+    d.innerHTML = '<i style="background:#2b6cb0"></i>online &nbsp; <i style="background:#9a968d"></i>offline &nbsp; ' +
+                  '<i style="background:#d94801"></i>selected<br><i class="wedge"></i>area the camera sees';
+    return d;
+  };
+  legend.addTo(map);
+
+  const STYLE = {
+    online:  { radius: 7,  color: '#fff', weight: 2, fillColor: '#2b6cb0', fillOpacity: 0.95 },
+    offline: { radius: 6,  color: '#fff', weight: 2, fillColor: '#9a968d', fillOpacity: 0.9 },
+    hl:      { radius: 11, color: '#fff', weight: 3, fillColor: '#d94801', fillOpacity: 1 }
+  };
+
+  /* ---------- highlight (hover / focus / click) ---------- */
+  let scrollTimer = null;
+  function paint() {
+    const active = hovered || pinned;
+    cardEls.forEach((node, id) => node.classList.toggle('hl', !!active && active.ids.has(id)));
+    sites.forEach(s => {
+      const on = !!active && active.site === s.id;
+      s.marker.setStyle(on ? STYLE.hl : (s.online ? STYLE.online : STYLE.offline));
+      if (on) s.marker.bringToFront();
+    });
+    vsLayer.clearLayers();
+    if (active) {
+      active.ids.forEach(id => {
+        const c = cams.get(id);
+        (c && viewsheds.get(c.name) || []).forEach(f => {
+          L.geoJSON(f, { pane: 'viewsheds', interactive: false,
+            style: { color: '#d94801', weight: 1.5, fillColor: '#d94801', fillOpacity: 0.25 } }).addTo(vsLayer);
+        });
+      });
+    }
+  }
+  function scrollToSite(site, delay) {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      const first = sites.get(site) && sites.get(site).ids.map(id => cardEls.get(id)).find(Boolean);
+      if (first) first.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, delay);
+  }
+  const siteSelection = s => ({ site: s.id, ids: new Set(s.ids.filter(id => cams.get(id).online)) });
+
+  /* ---------- cards ---------- */
+  function makeCard(c) {
+    const card = el('article', 'card');
+    card.tabIndex = 0;
+    const wrap = el('div', 'imgwrap loading');
+    wrap.title = 'Click to enlarge';
+    wrap.addEventListener('click', () => openLb(c.id));
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLb(c.id); } });
+    const img = el('img');
+    img.alt = 'Latest frame from ' + c.name;
+    img.loading = 'lazy'; img.decoding = 'async';
+    img.addEventListener('load', () => {
+      wrap.classList.remove('loading', 'failed');
+      if (img.dataset.manual) { delete img.dataset.manual; wrap.classList.remove('flash'); void wrap.offsetWidth; wrap.classList.add('flash'); }
+    });
+    img.addEventListener('error', () => { wrap.classList.remove('loading'); wrap.classList.add('failed'); });
+    img.dataset.base = c.imageURL || '';
+    if (c.imageURL) img.src = withBuster(c.imageURL); else { wrap.classList.remove('loading'); wrap.classList.add('failed'); }
+    wrap.append(img, el('div', 'msg load', 'Loading…'), el('div', 'msg fail', 'Image unavailable'), el('div', 'zoom', 'Click to enlarge'));
+
+    const meta = el('div', 'meta');
+    const age = el('div', 'line age');
+    age.title = 'When the camera last reported its view. It can lag the image itself.';
+    meta.append(el('strong', null, c.name), el('div', 'line', c.county ? c.county + ' County' : ''), age);
+    if (c.cameraURL) { const a = el('a', null, 'Open live page ↗'); a.href = c.cameraURL; a.target = '_blank'; a.rel = 'noopener'; meta.appendChild(a); }
+    card.append(wrap, meta);
+
+    const select = () => { hovered = { site: c.site, ids: new Set([c.id]) }; paint(); };
+    const clear = () => { hovered = null; paint(); };
+    card.addEventListener('mouseenter', select);
+    card.addEventListener('mouseleave', clear);
+    card.addEventListener('focus', select);
+    card.addEventListener('blur', clear);
+    return card;
+  }
+
+  function updateLabels() {
+    cardEls.forEach((node, id) => {
+      const c = cams.get(id); if (!c) return;
+      const age = node.querySelector('.age'), m = minutesAgo(c.viewMs);
+      age.textContent = 'View reported ' + ago(c.viewMs);
+      age.classList.toggle('stale', m != null && m >= 180);
+    });
+  }
+
+  function rebuild() {
+    hovered = pinned = null;
+    $('cards').replaceChildren(); markerLayer.clearLayers();
+    cardEls.clear(); sites = new Map();
+
+    cams.forEach(c => {                                  // group cameras by tower
+      if (!sites.has(c.site)) sites.set(c.site, { id: c.site, lat: c.lat, lon: c.lon, ids: [], online: false, marker: null });
+      const s = sites.get(c.site); s.ids.push(c.id); s.online = s.online || c.online;
+    });
+    sites.forEach(s => {
+      const names = s.ids.map(id => cams.get(id).name);
+      s.marker = L.circleMarker([s.lat, s.lon], s.online ? STYLE.online : STYLE.offline).addTo(markerLayer);
+      s.marker.bindTooltip(names.join(' · ') + (s.online ? '' : ' (offline)'), { direction: 'top', offset: [0, -6] });
+      s.marker.on('mouseover', () => { if (!s.online) return; hovered = siteSelection(s); paint(); scrollToSite(s.id, 150); });
+      s.marker.on('mouseout',  () => { hovered = null; clearTimeout(scrollTimer); paint(); });
+      s.marker.on('click', ev => {
+        L.DomEvent.stopPropagation(ev);
+        if (!s.online) return;
+        pinned = (pinned && pinned.site === s.id) ? null : siteSelection(s);
+        paint(); if (pinned) scrollToSite(s.id, 0);
+      });
+    });
+
+    const cards = $('cards');
+    const online = [...cams.values()].filter(c => c.online).sort((a, b) => a.km - b.km || a.name.localeCompare(b.name));
+    online.forEach(c => { const node = makeCard(c); cardEls.set(c.id, node); cards.appendChild(node); });
+    if (!online.length) cards.appendChild(Object.assign(el('div', null, 'No online cameras in this area. Coverage is California only; try a different ?bbox=west,south,east,north.'), { id: 'empty' }));
+    updateLabels(); paint();
+  }
+
+  /* ---------- lightbox ---------- */
+  let lbId = null;
+  const lbOrder = () => [...cardEls.keys()];
+  function lbShow(id) {
+    const c = cams.get(id); if (!c) return;
+    lbId = id;
+    $('lbName').textContent = c.name;
+    $('lbMeta').textContent = `${c.county ? c.county + ' County · ' : ''}${c.km.toFixed(1)} km from centre · view reported ${ago(c.viewMs)}`;
+    const a = $('lbLink'); a.style.display = c.cameraURL ? '' : 'none'; if (c.cameraURL) a.href = c.cameraURL;
+    const img = $('lbImg'); $('lbMsg').textContent = 'Loading…'; $('lbMsg').style.display = '';
+    img.alt = 'Latest frame from ' + c.name; img.style.visibility = 'hidden';
+    img.onload = () => { $('lbMsg').style.display = 'none'; img.style.visibility = ''; };
+    img.onerror = () => { $('lbMsg').textContent = 'Image unavailable'; };
+    img.src = c.imageURL ? withBuster(c.imageURL) : '';
+    hovered = { site: c.site, ids: new Set([id]) }; paint();
+  }
+  function openLb(id) { $('lb').classList.add('open'); lbShow(id); $('lbClose').focus(); }
+  function closeLb() { $('lb').classList.remove('open'); hovered = null; paint(); const n = cardEls.get(lbId); if (n) n.focus({ preventScroll: true }); }
+  function stepLb(d) { const o = lbOrder(); if (!o.length) return; lbShow(o[(o.indexOf(lbId) + d + o.length) % o.length]); }
+  $('lbClose').addEventListener('click', closeLb);
+  $('lbPrev').addEventListener('click', () => stepLb(-1));
+  $('lbNext').addEventListener('click', () => stepLb(1));
+  $('lbReload').addEventListener('click', () => lbShow(lbId));
+  $('lb').addEventListener('click', e => { if (e.target.classList.contains('stage') || e.target.id === 'lb') closeLb(); });
+  document.addEventListener('keydown', e => {
+    if (!$('lb').classList.contains('open')) return;
+    if (e.key === 'Escape') closeLb(); else if (e.key === 'ArrowLeft') stepLb(-1); else if (e.key === 'ArrowRight') stepLb(1);
+  });
+
+  /* ---------- data load / refresh ---------- */
+  function setStatus(msg, isError) { const s = $('status'); s.textContent = msg; s.classList.toggle('error', !!isError); }
+  function statusLine() {
+    const t = lastChecked.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    const on = [...cams.values()].filter(c => c.online).length;
+    return `Checked ${t} · ${on} cameras shown` + (offlineCount ? ` · ${offlineCount} offline (grey)` : '');
+  }
+
+  async function refresh(manual) {
+    if (busy) return;
+    busy = true; const btn = $('refresh'); btn.disabled = true; btn.textContent = 'Checking…';
+    try {
+      const [feats, vs] = await Promise.all([fetchCameras(), fetchViewsheds()]);
+      const all = feats.map(norm);
+      const bySite = new Map();                           // keep whole towers (their cameras together), nearest first
+      all.filter(c => c.online).forEach(c => { if (!bySite.has(c.site)) bySite.set(c.site, []); bySite.get(c.site).push(c); });
+      const keep = new Set(); let n = 0;
+      [...bySite.values()].sort((a, b) => a[0].km - b[0].km).forEach(g => { if (n + g.length <= MAXC) { g.forEach(c => keep.add(c.id)); n += g.length; } });
+      const next = new Map(all.filter(c => keep.has(c.id) || !c.online).map(c => [c.id, c]));
+      const sameSet = next.size === cams.size && [...next.keys()].every(k => cams.has(k) && cams.get(k).online === next.get(k).online);
+      cams = next;
+      viewsheds = new Map();
+      vs.forEach(f => { const n = f.properties.cameraName; if (!viewsheds.has(n)) viewsheds.set(n, []); viewsheds.get(n).push(f); });
+      offlineCount = [...cams.values()].filter(c => !c.online).length;
+      if (firstLoad || !sameSet) rebuild();
+      else {
+        updateLabels(); paint();
+        cardEls.forEach((node, id) => {                   // re-fetch each frame; the old one stays until the new one loads
+          const img = node.querySelector('img'), c = cams.get(id);
+          if (c && c.imageURL) { img.dataset.manual = manual ? '1' : ''; img.src = withBuster(c.imageURL); }
+        });
+      }
+      firstLoad = false; lastChecked = new Date();
+      if ($('lb').classList.contains('open') && cams.has(lbId)) lbShow(lbId);
+      setStatus(statusLine(), false);
+    } catch (err) {
+      setStatus('Could not reach the camera service (' + err.message + '). Showing the last data.', true);
+    } finally {
+      busy = false;
+      let left = COOLDOWN_S;
+      const tick = () => {
+        if (left > 0) { btn.textContent = `Refresh images (${left}s)`; left--; setTimeout(tick, 1000); }
+        else { btn.disabled = false; btn.textContent = 'Refresh images'; }
+      };
+      tick();
+    }
+  }
+
+  /* ---------- go ---------- */
+  document.title = `ALERTCalifornia cameras · ${AREA}`;
+  $('title').textContent = `ALERTCalifornia cameras · ${AREA}`;
+  $('refresh').addEventListener('click', () => refresh(true));
+  setInterval(updateLabels, 30000);                      // keep "x min ago" current without any network traffic
+  refresh(false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Jupyter notebooks and their checkpoints
+*.ipynb
+.ipynb_checkpoints/
+
+# Local environment / OS files
+.venv/
+.DS_Store
