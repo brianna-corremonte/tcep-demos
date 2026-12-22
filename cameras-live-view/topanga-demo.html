@@ -292,6 +292,7 @@
     img.alt = 'Latest frame from ' + c.name;
     img.loading = 'lazy'; img.decoding = 'async';
     img.addEventListener('load', () => {
+      c.loadedAt = Date.now(); setAge(card, c);
       wrap.classList.remove('loading', 'failed');
       if (img.dataset.manual) { delete img.dataset.manual; wrap.classList.remove('flash'); void wrap.offsetWidth; wrap.classList.add('flash'); }
     });
@@ -302,7 +303,8 @@
 
     const meta = el('div', 'meta');
     const age = el('div', 'line age');
-    age.title = 'When the camera last reported its view. It can lag the image itself.';
+    age.title = 'When this page last downloaded the frame. The time the camera captured it is printed in the strip along the bottom of the picture.';
+    age.textContent = 'Loading frame…';
     meta.append(el('strong', null, c.name), el('div', 'line', c.county ? c.county + ' County' : ''), age);
     if (c.cameraURL) { const a = el('a', null, 'Open live page ↗'); a.href = c.cameraURL; a.target = '_blank'; a.rel = 'noopener'; meta.appendChild(a); }
     card.append(wrap, meta);
@@ -316,14 +318,13 @@
     return card;
   }
 
-  function updateLabels() {
-    cardEls.forEach((node, id) => {
-      const c = cams.get(id); if (!c) return;
-      const age = node.querySelector('.age'), m = minutesAgo(c.viewMs);
-      age.textContent = 'View reported ' + ago(c.viewMs);
-      age.classList.toggle('stale', m != null && m >= 180);
-    });
+  // The service's viewTime is when the camera last reported its pan/tilt/zoom, NOT when the picture was taken
+  // (it can be days old while the frame is current), so cards show when this page fetched the frame instead.
+  function setAge(node, c) {
+    const age = node.querySelector('.age');
+    age.textContent = c.loadedAt ? 'Frame fetched ' + new Date(c.loadedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Image unavailable';
   }
+  function updateLabels() { cardEls.forEach((node, id) => { const c = cams.get(id); if (c && c.loadedAt) setAge(node, c); }); }
 
   function rebuild() {
     hovered = pinned = null;
@@ -362,7 +363,7 @@
     const c = cams.get(id); if (!c) return;
     lbId = id;
     $('lbName').textContent = c.name;
-    $('lbMeta').textContent = `${c.county ? c.county + ' County · ' : ''}${c.km.toFixed(1)} km from centre · view reported ${ago(c.viewMs)}`;
+    $('lbMeta').textContent = `${c.county ? c.county + ' County · ' : ''}${c.km.toFixed(1)} km from centre · capture time is printed along the bottom of the image`;
     const a = $('lbLink'); a.style.display = c.cameraURL ? '' : 'none'; if (c.cameraURL) a.href = c.cameraURL;
     const img = $('lbImg'); $('lbMsg').textContent = 'Loading…'; $('lbMsg').style.display = '';
     img.alt = 'Latest frame from ' + c.name; img.style.visibility = 'hidden';
