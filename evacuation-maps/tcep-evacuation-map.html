@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topanga Evacuation Zones Status</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --order:#D37072; --warning:#E5C447; --sip:#BF6ADC; --normal:#9aa3ad;
+          --bg:#fff; --fg:#1f2933; --muted:#5b6672; --line:#d9dee3; --panel:#f6f8fa; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14181d; --fg:#e6eaee; --muted:#9aa5b1; --line:#2c343c; --panel:#1b2128; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg);
+         display: flex; flex-direction: column; }
+  header { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  header h1 { font-size: 16px; margin: 0; }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .spacer { flex: 1; }
+  button, select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  #banner { display: none; padding: 8px 14px; font-size: 13px; background: #fff4e5; color: #6b4300; border-bottom: 1px solid #f0c987; }
+  #banner.show { display: block; }
+  .disclaimer { padding: 6px 14px; font-size: 12px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); }
+  .disclaimer a { color: inherit; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #map { flex: 1; min-width: 0; }
+  aside { width: 320px; max-width: 42vw; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bg); }
+  aside section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  aside h2 { font-size: 13px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .legend span.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.25); }
+  .legend div { margin: 2px 0; }
+  ul.zones { list-style: none; margin: 0; padding: 0; }
+  ul.zones li { padding: 6px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  ul.zones li:first-child { border-top: 0; }
+  ul.zones li:hover { background: var(--panel); }
+  .z-id { font-weight: 600; font-size: 13px; }
+  .z-sub { color: var(--muted); font-size: 12px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 10px; margin-left: 4px; color: #111; }
+  .topanga a { display: inline-block; margin: 2px 6px 2px 0; color: inherit; }
+  .good { color: #1a7f37; font-weight: 600; }
+  #addrForm { display: flex; gap: 6px; flex: 1 1 320px; max-width: 460px; }
+  #addr { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+  .addrwrap { position: relative; flex: 1; min-width: 0; display: flex; }
+  #suggest { position: absolute; top: 100%; left: 0; right: 0; z-index: 2000; margin: 2px 0 0; padding: 0; list-style: none;
+             background: var(--bg); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.2);
+             max-height: 260px; overflow-y: auto; }
+  #suggest li { padding: 7px 10px; cursor: pointer; font-size: 13px; }
+  #suggest li.on, #suggest li:hover { background: var(--panel); }
+  #yourZone { background: var(--panel); }
+  #yourZone .big { font-size: 20px; font-weight: 700; margin-top: 4px; }
+  #yourZone .alt { display: block; margin: 3px 0 0; padding: 2px 8px; font-size: 12px; text-align: left; }
+  .leaflet-tooltip.zlabel { background: rgba(255,255,255,.8); color: #1f2933; border: 0; box-shadow: none; font-size: 11px; font-weight: 600; padding: 1px 4px; }
+  @media (max-width: 760px) { main { flex-direction: column; } aside { width: 100%; max-width: none; max-height: 38vh; border-left: 0; border-top: 1px solid var(--line); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Topanga Evacuation Zones Status</h1>
+  <form id="addrForm" role="search">
+    <div class="addrwrap">
+      <input id="addr" type="search" placeholder="Search your address to find your zone" aria-label="Address"
+             autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list">
+      <ul id="suggest" role="listbox" hidden></ul>
+    </div>
+    <button type="submit">Find my zone</button>
+  </form>
+  <span class="meta" id="status">Loading…</span>
+  <span class="spacer"></span>
+  <label class="meta"><input type="checkbox" id="showRef" checked> Zone boundaries</label>
+  <label class="meta">Refresh
+    <select id="interval">
+      <option value="60">1 min</option>
+      <option value="300" selected>5 min</option>
+      <option value="600">10 min</option>
+      <option value="0">Paused</option>
+    </select>
+  </label>
+  <button id="refreshNow" type="button">Refresh now</button>
+  <button id="goTopanga" type="button">Topanga</button>
+</header>
+<div id="banner" role="status"></div>
+<div class="disclaimer">
+  Reference only; this data may lag. During an emergency use the official source:
+  <a href="https://protect.genasys.com" target="_blank" rel="noopener">Genasys Protect</a>
+  or your county's emergency site. Data: Cal OES California Active Evacuation Zones feature service.
+  Address search sends what you type, as you type, to Esri's geocoding service; this page doesn't store it.
+</div>
+<main>
+  <div id="map" aria-label="Map of active evacuation zones"></div>
+  <aside>
+    <section id="yourZone" hidden aria-live="polite"></section>
+    <section class="legend">
+      <h2>Status</h2>
+      <div><span class="sw" style="background:var(--order)"></span>Evacuation Order</div>
+      <div><span class="sw" style="background:var(--warning)"></span>Evacuation Warning</div>
+      <div><span class="sw" style="background:var(--sip)"></span>Shelter in Place</div>
+      <div><span class="sw" style="background:transparent;border:1px solid #6b7785"></span>Zone boundary, no active alert</div>
+      <div class="meta" id="refNote"></div>
+    </section>
+    <section class="topanga">
+      <h2>Topanga (zones TOP-U001 to U009)</h2>
+      <div id="topangaStatus">Checking…</div>
+    </section>
+  </aside>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ---- Configuration -------------------------------------------------------
+  var LAYER_URL = "https://services.arcgis.com/BLN4oKB0N1YSgvY8/arcgis/rest/services/CA_EVACUATIONS_CalOESHosted_view/FeatureServer/0";
+  // Permanent zone boundaries: LA County "Maximum Extent Evacuation Zones" (Genasys zones used in Jan 2025 fires).
+  var REF_URL = "https://services.arcgis.com/RmCCgQtiZLDCtblq/arcgis/rest/services/Maximum_Extent_Evacuation_Zones/FeatureServer/0";
+  var PROTECT_ZONE_URL = "https://protect.genasys.com/zones/";
+  var TOPANGA_PREFIX = "US-CA-XLA-TOP-U";           // Topanga zones are ...-TOP-U001 to U009
+  var TOPANGA_VIEW = { center: [34.09, -118.60], zoom: 12 };
+  var PAGE_SIZE = 1000;
+
+  var STATUS_STYLE = {
+    "evacuation order":   { color: "#D37072", rank: 0, label: "Evacuation Order" },
+    "evacuation warning": { color: "#E5C447", rank: 1, label: "Evacuation Warning" },
+    "shelter in place":   { color: "#BF6ADC", rank: 2, label: "Shelter in Place" }
+  };
+  var OTHER_STYLE = { color: "#9aa3ad", rank: 3, label: "Other" };
+
+  // ---- Helpers -------------------------------------------------------------
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function styleFor(status) { return STATUS_STYLE[String(status || "").trim().toLowerCase()] || OTHER_STYLE; }
+  function fmt(ms) { return ms ? new Date(ms).toLocaleString() : "unknown"; }
+  function zoneLink(id) { return PROTECT_ZONE_URL + encodeURIComponent(id); }
+  // Genasys short label, e.g. US-CA-XLA-TOP-U009 -> TOP-U009
+  function zoneShort(id) { return String(id || "").replace(/^US-[A-Z]{2}-[A-Z]{3}-/, ""); }
+
+  // ---- Map -----------------------------------------------------------------
+  var map = L.map("map", { zoomControl: true }).setView(TOPANGA_VIEW.center, TOPANGA_VIEW.zoom);
+  // Basemaps: Esri tiles work when this file is opened locally (OpenStreetMap's servers block pages with no referrer).
+  var esriAttr = "Tiles &copy; Esri";
+  var streets = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 18, attribution: esriAttr }).addTo(map);
+  var imagery = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 18, attribution: esriAttr + ", Maxar, Earthstar Geographics" });
+  L.control.layers({ "Streets": streets, "Satellite": imagery }, null, { position: "topright", collapsed: true }).addTo(map);
+  // Reference boundaries are added first so live status polygons draw on top of them.
+  var refLayer = L.geoJSON(null, {
+    style: function () { return { color: "#3d4a57", weight: 2, fillColor: "#6b7785", fillOpacity: 0.12 }; },
+    onEachFeature: function (f, layer) {
+      var id = f.properties.zoneId || "";
+      var m = /-TOP-U0*(\d+)/.exec(id);
+      layer.bindTooltip(zoneShort(id), { permanent: !!m, direction: "center", className: "zlabel", opacity: 0.9 });
+      layer.bindPopup('<strong>' + esc(id) + '</strong><br>No active alert in the live feed (unless shown in color above).' +
+        '<br><br><a href="' + esc(zoneLink(id)) + '" target="_blank" rel="noopener">Official zone page (Genasys Protect)</a>');
+    }
+  }).addTo(map);
+  var zoneLayer = L.geoJSON(null, {
+    style: function (f) {
+      var p = f.properties, s = styleFor(p.STATUS);
+      return { color: s.color, weight: 2, fillColor: s.color, fillOpacity: 0.45 };
+    },
+    onEachFeature: function (f, layer) { layer.bindPopup(popupHtml(f.properties)); }
+  }).addTo(map);
+  function popupHtml(p) {
+    var s = styleFor(p.STATUS);
+    var h = '<strong>' + esc(p.ZONE_ID) + '</strong><br>' +
+            '<b>' + esc(p.STATUS || s.label) + '</b>';
+    h += '<br>' + esc([p.CITY, p.COUNTY].filter(Boolean).join(", ")) +
+         '<br>Last edited: ' + esc(fmt(p.EDIT_DATE));
+    if (p.CRITICAL_INFO) h += '<br><br>' + esc(p.CRITICAL_INFO);
+    if (p.PUBLIC_INFO) h += '<br><br>' + esc(p.PUBLIC_INFO);
+    h += '<br><br><a href="' + esc(zoneLink(p.ZONE_ID)) + '" target="_blank" rel="noopener">Official zone page (Genasys Protect)</a>';
+    return h;
+  }
+
+  // ---- Data ----------------------------------------------------------------
+  function fetchPage(offset) {
+    var url = LAYER_URL + "/query?where=1%3D1&outFields=*&outSR=4326&f=geojson" +
+              "&resultOffset=" + offset + "&resultRecordCount=" + PAGE_SIZE;
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (j.error) throw new Error(j.error.message || "Service error");
+      return j;
+    });
+  }
+  function fetchAll() {
+    var all = [];
+    function next(offset) {
+      return fetchPage(offset).then(function (j) {
+        var feats = j.features || [];
+        all = all.concat(feats);
+        var more = (j.exceededTransferLimit || (j.properties && j.properties.exceededTransferLimit)) && feats.length > 0;
+        return more ? next(offset + feats.length) : all;
+      });
+    }
+    return next(0);
+  }
+
+  var lastGoodAt = null, retryTimer = null, lastRawCount = 0, emptyRetried = false;
+  var LA_PREFIX = "US-CA-XLA-";   // this page only shows LA County zones from the statewide feed
+
+  function render(features) {
+    zoneLayer.clearLayers();
+    zoneLayer.addData({ type: "FeatureCollection", features: features });
+
+    var sorted = features.map(function (f) { return f.properties; }).sort(function (a, b) {
+      return styleFor(a.STATUS).rank - styleFor(b.STATUS).rank || String(a.ZONE_ID).localeCompare(b.ZONE_ID);
+    });
+    var rows = "";
+    for (var i = 1; i <= 9; i++) {
+      var zid = TOPANGA_PREFIX + ("00" + i).slice(-3);
+      var act = sorted.filter(function (p) { return String(p.ZONE_ID || "").indexOf(zid) === 0; });
+      rows += '<div><a href="' + esc(zoneLink(zid)) + '" target="_blank" rel="noopener"><b>' + esc(zoneShort(zid)) + '</b></a>: ' +
+        (act.length ? act.map(function (p) { return '<b>' + esc(p.STATUS) + '</b>'; }).join(", ") : 'no active alert in this feed') + '</div>';
+    }
+    $("topangaStatus").innerHTML = rows;
+  }
+
+  // ---- Reference boundaries (loaded once) ----------------------------------
+  function loadReference() {
+    var feats = [];
+    function page(offset) {
+      var url = REF_URL + "/query?where=1%3D1&outFields=zoneId&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0001&f=geojson" +
+                "&resultOffset=" + offset + "&resultRecordCount=2000";
+      return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (j) {
+          if (j.error) throw new Error(j.error.message || "Service error");
+          var f = j.features || [];
+          feats = feats.concat(f);
+          return (j.exceededTransferLimit && f.length) ? page(offset + f.length) : feats;
+        });
+    }
+    return page(0).then(function (all) {
+      refLayer.addData({ type: "FeatureCollection", features: all });
+      refLayer.bringToBack();
+      refLoaded = true;
+      $("refNote").textContent = "";
+    }).catch(function (err) {
+      $("refNote").textContent = "Boundaries could not be loaded (" + err.message + ").";
+    });
+  }
+
+  // ---- Address search: geocode, then find the zone(s) containing the point --
+  var refLoaded = false, addrMarker = null, highlighted = [], lastCands = [];
+
+  function ringHas(ring, x, y) {
+    var inside = false;
+    for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function polyHas(rings, x, y) {
+    if (!ringHas(rings[0], x, y)) return false;
+    for (var k = 1; k < rings.length; k++) if (ringHas(rings[k], x, y)) return false;   // inside a hole
+    return true;
+  }
+  function geomHas(g, x, y) {
+    if (!g) return false;
+    if (g.type === "Polygon") return polyHas(g.coordinates, x, y);
+    if (g.type === "MultiPolygon") return g.coordinates.some(function (p) { return polyHas(p, x, y); });
+    return false;
+  }
+  function layersAt(group, x, y) {
+    var hits = [];
+    group.eachLayer(function (l) { if (l.feature && geomHas(l.feature.geometry, x, y)) hits.push(l); });
+    return hits;
+  }
+
+  function geocode(q) {
+    var url = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json" +
+      "&maxLocations=5&outFields=Match_addr&countryCode=USA&forStorage=false" +
+      "&location=" + encodeURIComponent(TOPANGA_VIEW.center[1] + "," + TOPANGA_VIEW.center[0]) +   // bias toward Topanga (lng,lat)
+      "&singleLine=" + encodeURIComponent(q);
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) {
+        if (j.error) throw new Error(j.error.message || "Geocoder error");
+        return (j.candidates || []).filter(function (c) { return c.score >= 70; });
+      });
+  }
+
+  function clearHighlight() {
+    highlighted.forEach(function (l) { refLayer.resetStyle(l); });
+    highlighted = [];
+  }
+
+  function showCandidate(c, cands) {
+    var x = c.location.x, y = c.location.y, ll = L.latLng(y, x);
+    var addr = (c.attributes && c.attributes.Match_addr) || c.address || "";
+    clearHighlight();
+    if (addrMarker) map.removeLayer(addrMarker);
+    addrMarker = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 2, fillColor: "#0b5fff", fillOpacity: 1 }).addTo(map);
+    addrMarker.bindPopup(esc(addr));
+
+    var rows = [], bounds = L.latLngBounds([ll]);
+    layersAt(zoneLayer, x, y).forEach(function (l) {      // live zones first: they carry a status
+      var p = l.feature.properties;
+      if (rows.some(function (r) { return r.id === p.ZONE_ID; })) return;
+      rows.push({ id: p.ZONE_ID, status: p.STATUS });
+      bounds.extend(l.getBounds());
+    });
+    layersAt(refLayer, x, y).forEach(function (l) {       // permanent boundaries
+      var id = l.feature.properties.zoneId;
+      l.setStyle({ color: "#0b5fff", weight: 4 }); highlighted.push(l);
+      bounds.extend(l.getBounds());
+      if (rows.some(function (r) { return r.id === id; })) return;
+      rows.push({ id: id, status: null });
+    });
+
+    var h = '<h2>Your zone</h2><div class="meta">Matched: ' + esc(addr) + '</div>';
+    if (rows.length) {
+      rows.forEach(function (r) {
+        var s = styleFor(r.status);
+        h += '<div class="big">' + esc(zoneShort(r.id)) + '</div><div>' +
+             (r.status ? '<span class="tag" style="background:' + s.color + ';margin-left:0">' + esc(r.status) + '</span>'
+                       : 'No active alert in this feed') + '</div>' +
+             '<div><a href="' + esc(zoneLink(r.id)) + '" target="_blank" rel="noopener">Official zone page (Genasys Protect)</a></div>';
+      });
+    } else if (!refLoaded) {
+      h += '<div>Zone boundaries are still loading. Try again in a moment.</div>';
+    } else {
+      h += '<div>No zone found for this address. The boundaries here only cover zones that were under an alert in the January 2025 LA County fires, ' +
+           'so your address may still be in a zone that is not included. Look it up on ' +
+           '<a href="https://protect.genasys.com" target="_blank" rel="noopener">Genasys Protect</a>.</div>';
+    }
+    var others = cands.filter(function (o) { return o !== c; });
+    if (others.length) {
+      h += '<div class="meta" style="margin-top:6px">Other matches:</div>';
+      others.slice(0, 4).forEach(function (o) {
+        h += '<button type="button" class="alt" data-i="' + cands.indexOf(o) + '">' +
+             esc((o.attributes && o.attributes.Match_addr) || o.address) + '</button>';
+      });
+    }
+    var box = $("yourZone");
+    box.innerHTML = h; box.hidden = false;
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    addrMarker.openPopup();
+  }
+
+  // ---- Address autofill: Esri "suggest" as you type ---------------------------
+  var SUGGEST_URL = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest";
+  var GEOCODE_URL = "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates";
+  var suggestions = [], suggestIdx = -1, suggestSeq = 0, suggestTimer = null;
+
+  function biasParam() { return "&location=" + encodeURIComponent(TOPANGA_VIEW.center[1] + "," + TOPANGA_VIEW.center[0]); }
+  function cleanText(t) { return String(t || "").replace(/, USA$/, ""); }
+
+  function hideSuggest() {
+    var ul = $("suggest");
+    ul.hidden = true; ul.innerHTML = "";
+    suggestions = []; suggestIdx = -1;
+    $("addr").setAttribute("aria-expanded", "false");
+    $("addr").removeAttribute("aria-activedescendant");
+  }
+  function drawSuggest() {
+    if (!suggestions.length) { hideSuggest(); return; }
+    var ul = $("suggest");
+    ul.innerHTML = suggestions.map(function (s, i) {
+      return '<li role="option" id="sg' + i + '" data-i="' + i + '"' + (i === suggestIdx ? ' class="on" aria-selected="true"' : '') + '>' +
+             esc(cleanText(s.text)) + '</li>';
+    }).join("");
+    ul.hidden = false;
+    $("addr").setAttribute("aria-expanded", "true");
+    if (suggestIdx >= 0) $("addr").setAttribute("aria-activedescendant", "sg" + suggestIdx);
+    else $("addr").removeAttribute("aria-activedescendant");
+  }
+  function fetchSuggest(q) {
+    var seq = ++suggestSeq;
+    var url = SUGGEST_URL + "?f=json&maxSuggestions=6&countryCode=USA" + biasParam() + "&text=" + encodeURIComponent(q);
+    fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) {
+        if (seq !== suggestSeq) return;               // a newer keystroke superseded this response
+        suggestions = (j.suggestions || []).filter(function (s) { return s.magicKey && !s.isCollection; });
+        suggestIdx = -1;
+        drawSuggest();
+      }).catch(function () { if (seq === suggestSeq) hideSuggest(); });   // fail quietly; plain search still works
+  }
+  function geocodeKey(s) {
+    var url = GEOCODE_URL + "?f=json&maxLocations=1&outFields=Match_addr&forStorage=false" +
+      "&magicKey=" + encodeURIComponent(s.magicKey) + "&singleLine=" + encodeURIComponent(s.text);
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) {
+        if (j.error) throw new Error(j.error.message || "Geocoder error");
+        return j.candidates || [];
+      });
+  }
+  function pickSuggestion(s) {
+    if (!s) return;
+    hideSuggest(); suggestSeq++;
+    $("addr").value = cleanText(s.text);
+    runSearch(function () { return geocodeKey(s); });
+  }
+
+  function onSearch(e) {
+    e.preventDefault();
+    var q = $("addr").value.trim();
+    if (!q) return;
+    hideSuggest(); suggestSeq++;
+    runSearch(function () { return geocode(q); });
+  }
+  function runSearch(getCands) {
+    var box = $("yourZone");
+    box.hidden = false;
+    box.innerHTML = '<h2>Your zone</h2><div class="meta">Searching…</div>';
+    getCands().then(function (cands) {
+      lastCands = cands;
+      if (!cands.length) {
+        box.innerHTML = '<h2>Your zone</h2><div>No matching address found. Try adding the city and ZIP code.</div>';
+        return;
+      }
+      showCandidate(cands[0], cands);
+    }).catch(function (err) {
+      box.innerHTML = '<h2>Your zone</h2><div>Address search failed (' + esc(err.message) + '). Check your connection and try again, ' +
+        'or look up your address on <a href="https://protect.genasys.com" target="_blank" rel="noopener">Genasys Protect</a>.</div>';
+    });
+  }
+
+  function setStatus(ok, msg) {
+    $("status").textContent = msg;
+    var b = $("banner");
+    if (ok) { b.className = ""; b.textContent = ""; }
+    else { b.className = "show"; b.textContent = msg; }
+  }
+
+  function refresh() {
+    clearTimeout(retryTimer);
+    $("status").textContent = "Updating…";
+    return fetchAll().then(function (raw) {
+      // The service can briefly rebuild and look empty; recheck once before believing an empty result.
+      if (!raw.length && lastRawCount > 0 && !emptyRetried) {
+        emptyRetried = true;
+        retryTimer = setTimeout(refresh, 15000);
+        $("status").textContent = "Service rebuilding, rechecking…";
+        return;
+      }
+      emptyRetried = false; lastRawCount = raw.length;
+      var features = raw.filter(function (f) { return String((f.properties || {}).ZONE_ID || "").indexOf(LA_PREFIX) === 0; });
+      var topCount = features.filter(function (f) { return String(f.properties.ZONE_ID).indexOf("-TOP-") > -1; }).length;
+      lastGoodAt = Date.now();
+      render(features);
+      setStatus(true, "Updated " + new Date(lastGoodAt).toLocaleTimeString() + " · " +
+        (topCount ? topCount + " active Topanga alert(s)" : "no active Topanga alerts in the feed"));
+    }).catch(function (err) {
+      var since = lastGoodAt ? " Showing data from " + new Date(lastGoodAt).toLocaleTimeString() + "." : " No data loaded yet.";
+      setStatus(false, "Could not refresh (" + err.message + ")." + since + " Will retry.");
+    });
+  }
+
+  // ---- Auto refresh --------------------------------------------------------
+  var timer = null;
+  function schedule() {
+    clearInterval(timer);
+    var secs = parseInt($("interval").value, 10);
+    if (secs > 0) timer = setInterval(refresh, secs * 1000);
+  }
+
+  // ---- Wiring --------------------------------------------------------------
+  $("interval").addEventListener("change", schedule);
+  $("refreshNow").addEventListener("click", refresh);
+  $("goTopanga").addEventListener("click", function () { map.setView(TOPANGA_VIEW.center, TOPANGA_VIEW.zoom); });
+  $("showRef").addEventListener("change", function () {
+    if (this.checked) refLayer.addTo(map).bringToBack(); else map.removeLayer(refLayer);
+  });
+  $("addrForm").addEventListener("submit", onSearch);
+  var addrEl = $("addr");
+  addrEl.addEventListener("input", function () {
+    clearTimeout(suggestTimer);
+    var q = addrEl.value.trim();
+    if (q.length < 3) { suggestSeq++; hideSuggest(); return; }
+    suggestTimer = setTimeout(function () { fetchSuggest(q); }, 220);   // debounce keystrokes
+  });
+  addrEl.addEventListener("keydown", function (e) {
+    if (!suggestions.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); suggestIdx = (suggestIdx + 1) % suggestions.length; drawSuggest(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); suggestIdx = (suggestIdx - 1 + suggestions.length) % suggestions.length; drawSuggest(); }
+    else if (e.key === "Enter" && suggestIdx >= 0) { e.preventDefault(); pickSuggestion(suggestions[suggestIdx]); }
+    else if (e.key === "Escape") { hideSuggest(); }
+  });
+  addrEl.addEventListener("blur", hideSuggest);
+  $("suggest").addEventListener("mousedown", function (e) { e.preventDefault(); });   // keep focus so blur doesn't close it first
+  $("suggest").addEventListener("click", function (e) {
+    var li = e.target.closest("li[data-i]");
+    if (li) pickSuggestion(suggestions[parseInt(li.getAttribute("data-i"), 10)]);
+  });
+  $("yourZone").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-i]"); if (!b) return;
+    var c = lastCands[parseInt(b.getAttribute("data-i"), 10)];
+    if (c) showCandidate(c, lastCands);
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && lastGoodAt && Date.now() - lastGoodAt > 60000) refresh();
+  });
+
+  loadReference();
+  refresh();
+  schedule();
+})();
+</script>
+</body>
+</html>
