@@ -5,54 +5,56 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Topanga Evacuation Zones Status</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap">
 <style>
-  :root { --order:#D37072; --warning:#E5C447; --sip:#BF6ADC; --normal:#9aa3ad;
-          --bg:#fff; --fg:#1f2933; --muted:#5b6672; --line:#d9dee3; --panel:#f6f8fa; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#14181d; --fg:#e6eaee; --muted:#9aa5b1; --line:#2c343c; --panel:#1b2128; }
-  }
+  /* Colors and type follow tcep.org: Lato, navy text, cream and sage, orange accents, square corners, spaced uppercase headings. */
+  :root { --order:#D37072; --warning:#E5C447; --sip:#BF6ADC;
+          --navy:#15364d; --slate:#657d8e; --muted:#4f6678; --cream:#f6e3c0; --cream-light:#fdf7ed;
+          --sage:#637351; --sage-dark:#4d5a3f; --orange:#ed5226;
+          --bg:#fff; --fg:#15364d; --line:#e2d9c6; --panel:#fdf7ed; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg);
+  body { font: 15px/1.45 Lato, Helvetica, Arial, sans-serif; letter-spacing: .3px; color: var(--fg); background: var(--bg);
          display: flex; flex-direction: column; }
-  header { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
-  header h1 { font-size: 16px; margin: 0; }
-  .meta { color: var(--muted); font-size: 12.5px; }
+  a { color: var(--navy); }
+  header { padding: 10px 16px; border-bottom: 3px solid var(--orange); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  header h1 { font-size: 17px; font-weight: 400; letter-spacing: 2px; text-transform: uppercase; margin: 0; }
+  .meta { color: var(--muted); font-size: 13px; }
   .spacer { flex: 1; }
-  button, select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  button:hover { border-color: var(--muted); }
-  #banner { display: none; padding: 8px 14px; font-size: 13px; background: #fff4e5; color: #6b4300; border-bottom: 1px solid #f0c987; }
+  button, select { font: inherit; font-size: 12.5px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--navy); background: #fff;
+                   border: 1px solid var(--navy); border-radius: 0; padding: 6px 12px; cursor: pointer; }
+  button:hover, select:hover { background: var(--cream-light); }
+  button[type="submit"] { background: var(--sage); border-color: var(--sage); color: #fff; }
+  button[type="submit"]:hover { background: var(--sage-dark); border-color: var(--sage-dark); }
+  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+  #banner { display: none; padding: 8px 16px; font-size: 14px; background: #fff4e5; color: #6b4300; border-bottom: 1px solid #f0c987; }
   #banner.show { display: block; }
-  .disclaimer { padding: 6px 14px; font-size: 12px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); }
+  .disclaimer { padding: 8px 16px; font-size: 13px; background: var(--cream); color: var(--navy); }
   .disclaimer a { color: inherit; }
   main { flex: 1; display: flex; min-height: 0; }
   #map { flex: 1; min-width: 0; }
-  aside { width: 320px; max-width: 42vw; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bg); }
-  aside section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
-  aside h2 { font-size: 13px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-  .legend span.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.25); }
-  .legend div { margin: 2px 0; }
-  ul.zones { list-style: none; margin: 0; padding: 0; }
-  ul.zones li { padding: 6px 0; border-top: 1px solid var(--line); cursor: pointer; }
-  ul.zones li:first-child { border-top: 0; }
-  ul.zones li:hover { background: var(--panel); }
-  .z-id { font-weight: 600; font-size: 13px; }
-  .z-sub { color: var(--muted); font-size: 12px; }
-  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 10px; margin-left: 4px; color: #111; }
+  aside { width: 330px; max-width: 42vw; overflow-y: auto; border-left: 1px solid var(--line); background: var(--bg); }
+  aside section { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  aside h2 { font-size: 14px; font-weight: 400; margin: 0 0 8px; text-transform: uppercase; letter-spacing: 2px; color: var(--navy); }
+  .legend span.sw { display: inline-block; width: 13px; height: 13px; margin-right: 8px; vertical-align: -2px; border: 1px solid rgba(21,54,77,.35); }
+  .legend div { margin: 3px 0; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 1px 7px; margin-left: 4px; color: #111; }
   .topanga a { display: inline-block; margin: 2px 6px 2px 0; color: inherit; }
-  .good { color: #1a7f37; font-weight: 600; }
-  #addrForm { display: flex; gap: 6px; flex: 1 1 320px; max-width: 460px; }
-  #addr { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+  #addrForm { display: flex; gap: 6px; flex: 1 1 340px; max-width: 480px; }
+  #addr { flex: 1; min-width: 0; font: inherit; letter-spacing: .3px; color: var(--navy); background: #fff; border: 1px solid var(--slate); border-radius: 0; padding: 6px 10px; }
+  #addr::placeholder { color: var(--muted); opacity: 1; }
   .addrwrap { position: relative; flex: 1; min-width: 0; display: flex; }
   #suggest { position: absolute; top: 100%; left: 0; right: 0; z-index: 2000; margin: 2px 0 0; padding: 0; list-style: none;
-             background: var(--bg); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.2);
+             background: #fff; border: 1px solid var(--slate); box-shadow: 0 4px 14px rgba(21,54,77,.2);
              max-height: 260px; overflow-y: auto; }
-  #suggest li { padding: 7px 10px; cursor: pointer; font-size: 13px; }
-  #suggest li.on, #suggest li:hover { background: var(--panel); }
-  #yourZone { background: var(--panel); }
-  #yourZone .big { font-size: 20px; font-weight: 700; margin-top: 4px; }
-  #yourZone .alt { display: block; margin: 3px 0 0; padding: 2px 8px; font-size: 12px; text-align: left; }
-  .leaflet-tooltip.zlabel { background: rgba(255,255,255,.8); color: #1f2933; border: 0; box-shadow: none; font-size: 11px; font-weight: 600; padding: 1px 4px; }
+  #suggest li { padding: 8px 10px; cursor: pointer; font-size: 14px; }
+  #suggest li.on, #suggest li:hover { background: var(--cream-light); }
+  #yourZone { background: var(--cream-light); }
+  #yourZone .big { font-size: 24px; font-weight: 400; letter-spacing: 2px; margin-top: 4px; }
+  #yourZone .alt { display: block; margin: 4px 0 0; padding: 4px 8px; font-size: 12px; text-align: left; letter-spacing: .3px; text-transform: none; }
+  .leaflet-tooltip.zlabel { background: rgba(255,255,255,.85); color: var(--navy); border: 0; border-radius: 0; box-shadow: none; font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 1px 4px; }
   @media (max-width: 760px) { main { flex-direction: column; } aside { width: 100%; max-width: none; max-height: 38vh; border-left: 0; border-top: 1px solid var(--line); } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -81,13 +83,13 @@
   </label>
   <button id="refreshNow" type="button">Refresh now</button>
   <button id="goTopanga" type="button">Topanga</button>
+  <button id="goGreater" type="button">Greater Santa Monica Mountains</button>
 </header>
 <div id="banner" role="status"></div>
 <div class="disclaimer">
   Reference only; this data may lag. During an emergency use the official source:
   <a href="https://protect.genasys.com" target="_blank" rel="noopener">Genasys Protect</a>
   or your county's emergency site. Data: Cal OES California Active Evacuation Zones feature service.
-  Address search sends what you type, as you type, to Esri's geocoding service; this page doesn't store it.
 </div>
 <main>
   <div id="map" aria-label="Map of active evacuation zones"></div>
@@ -98,11 +100,11 @@
       <div><span class="sw" style="background:var(--order)"></span>Evacuation Order</div>
       <div><span class="sw" style="background:var(--warning)"></span>Evacuation Warning</div>
       <div><span class="sw" style="background:var(--sip)"></span>Shelter in Place</div>
-      <div><span class="sw" style="background:transparent;border:1px solid #6b7785"></span>Zone boundary, no active alert</div>
+      <div><span class="sw" style="background:transparent;border:1px solid #15364d"></span>Zone boundary, no active alert</div>
       <div class="meta" id="refNote"></div>
     </section>
     <section class="topanga">
-      <h2>Topanga (zones TOP-U001 to U009)</h2>
+      <h2>Topanga area</h2>
       <div id="topangaStatus">Checking…</div>
     </section>
   </aside>
@@ -117,9 +119,32 @@
   var LAYER_URL = "https://services.arcgis.com/BLN4oKB0N1YSgvY8/arcgis/rest/services/CA_EVACUATIONS_CalOESHosted_view/FeatureServer/0";
   // Permanent zone boundaries: LA County "Maximum Extent Evacuation Zones" (Genasys zones used in Jan 2025 fires).
   var REF_URL = "https://services.arcgis.com/RmCCgQtiZLDCtblq/arcgis/rest/services/Maximum_Extent_Evacuation_Zones/FeatureServer/0";
+  // Western Malibu (Zones 113 and 114, out to the Ventura County line) comes from the City of Malibu's public GIS layer.
+  // Its 111/112 are already in the county layer above, so only 13W/13E/14W/14E are used.
+  var MALIBU_URL = "https://services3.arcgis.com/w2LtkSgyOOlg6OKZ/arcgis/rest/services/Evacuation_Zones/FeatureServer/0";
   var PROTECT_ZONE_URL = "https://protect.genasys.com/zones/";
   var TOPANGA_PREFIX = "US-CA-XLA-TOP-U";           // Topanga zones are ...-TOP-U001 to U009
-  var TOPANGA_VIEW = { center: [34.09, -118.60], zoom: 12 };
+  var TOPANGA_VIEW = { center: [34.085, -118.60], zoom: 12 };
+  // Core zones get permanent labels and a status row: Topanga TOP-U001..U009 plus Sunset Mesa (SSM-U010, TCB runs through it).
+  var CORE_ZONES = ["TOP-U001","TOP-U002","TOP-U003","TOP-U004","TOP-U005","TOP-U006","TOP-U007","TOP-U008","TOP-U009","SSM-U010"];
+  var CORE_RE = /-(TOP-U\d+|SSM-U010)/;
+  // "Greater Santa Monica Mountains": Ventura County line east to the 405, down to the coast, north to roughly Valley Circle / Hidden Hills.
+  var GREATER = { w: -118.95, e: -118.47, s: 33.99, n: 34.17 };
+  var EXCLUDE_RE = /-(SAN|BEV)-/;   // Santa Monica and Beverly Hills are not part of the area
+  var ENVELOPE = "&geometry=" + [GREATER.w, GREATER.s, GREATER.e, GREATER.n].join(",") +
+                 "&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects";
+  function boundsCenter(g) {
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    (function walk(a) { if (typeof a[0] === "number") { if (a[0] < x0) x0 = a[0]; if (a[0] > x1) x1 = a[0]; if (a[1] < y0) y0 = a[1]; if (a[1] > y1) y1 = a[1]; } else a.forEach(walk); })(g.coordinates);
+    return [(x0 + x1) / 2, (y0 + y1) / 2];
+  }
+  function inGreater(id, geom) {
+    id = String(id || "");
+    if (CORE_RE.test(id)) return true;
+    if (EXCLUDE_RE.test(id) || !geom) return false;
+    var c = boundsCenter(geom);
+    return c[0] >= GREATER.w && c[0] <= GREATER.e && c[1] >= GREATER.s && c[1] <= GREATER.n;
+  }
   var PAGE_SIZE = 1000;
 
   var STATUS_STYLE = {
@@ -153,11 +178,11 @@
   L.control.layers({ "Streets": streets, "Satellite": imagery }, null, { position: "topright", collapsed: true }).addTo(map);
   // Reference boundaries are added first so live status polygons draw on top of them.
   var refLayer = L.geoJSON(null, {
-    style: function () { return { color: "#3d4a57", weight: 2, fillColor: "#6b7785", fillOpacity: 0.12 }; },
+    style: function () { return { color: "#15364d", weight: 2, fillColor: "#657d8e", fillOpacity: 0.12 }; },
     onEachFeature: function (f, layer) {
       var id = f.properties.zoneId || "";
-      var m = /-TOP-U0*(\d+)/.exec(id);
-      layer.bindTooltip(zoneShort(id), { permanent: !!m, direction: "center", className: "zlabel", opacity: 0.9 });
+      var m = CORE_RE.test(id);
+      layer.bindTooltip(f.properties.label || zoneShort(id), { permanent: m, direction: "center", className: "zlabel", opacity: 0.9 });
       layer.bindPopup('<strong>' + esc(id) + '</strong><br>No active alert in the live feed (unless shown in color above).' +
         '<br><br><a href="' + esc(zoneLink(id)) + '" target="_blank" rel="noopener">Official zone page (Genasys Protect)</a>');
     }
@@ -183,7 +208,7 @@
 
   // ---- Data ----------------------------------------------------------------
   function fetchPage(offset) {
-    var url = LAYER_URL + "/query?where=1%3D1&outFields=*&outSR=4326&f=geojson" +
+    var url = LAYER_URL + "/query?where=1%3D1&outFields=*&outSR=4326&f=geojson" + ENVELOPE +
               "&resultOffset=" + offset + "&resultRecordCount=" + PAGE_SIZE;
     return fetch(url, { cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -217,11 +242,12 @@
       return styleFor(a.STATUS).rank - styleFor(b.STATUS).rank || String(a.ZONE_ID).localeCompare(b.ZONE_ID);
     });
     var rows = "";
-    for (var i = 1; i <= 9; i++) {
-      var zid = TOPANGA_PREFIX + ("00" + i).slice(-3);
+    for (var i = 0; i < CORE_ZONES.length; i++) {
+      var zid = "US-CA-XLA-" + CORE_ZONES[i];
       var act = sorted.filter(function (p) { return String(p.ZONE_ID || "").indexOf(zid) === 0; });
       rows += '<div><a href="' + esc(zoneLink(zid)) + '" target="_blank" rel="noopener"><b>' + esc(zoneShort(zid)) + '</b></a>: ' +
-        (act.length ? act.map(function (p) { return '<b>' + esc(p.STATUS) + '</b>'; }).join(", ") : 'no active alert in this feed') + '</div>';
+        (act.length ? act.map(function (p) { return '<b>' + esc(p.STATUS) + '</b>'; }).join(", ") : 'no active alert in this feed') +
+        (CORE_ZONES[i] === 'SSM-U010' ? ' <span class="meta">(Sunset Mesa)</span>' : '') + '</div>';
     }
     $("topangaStatus").innerHTML = rows;
   }
@@ -230,7 +256,7 @@
   function loadReference() {
     var feats = [];
     function page(offset) {
-      var url = REF_URL + "/query?where=1%3D1&outFields=zoneId&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0001&f=geojson" +
+      var url = REF_URL + "/query?where=1%3D1&outFields=zoneId&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0001&f=geojson" + ENVELOPE +
                 "&resultOffset=" + offset + "&resultRecordCount=2000";
       return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
         .then(function (j) {
@@ -240,7 +266,22 @@
           return (j.exceededTransferLimit && f.length) ? page(offset + f.length) : feats;
         });
     }
-    return page(0).then(function (all) {
+    function malibuWest() {
+      var url = MALIBU_URL + "/query?where=" + encodeURIComponent("ZoneNumber IN ('13W','13E','14W','14E')") +
+                "&outFields=ZoneNumber&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0001&f=geojson";
+      return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (j) {
+          if (j.error) throw new Error(j.error.message || "Service error");
+          return (j.features || []).map(function (f) {
+            var n = String(f.properties.ZoneNumber);           // e.g. "13W" -> zone MAL-C113, west half
+            f.properties = { zoneId: "US-CA-XLA-MAL-C1" + n.slice(0, 2), label: "MAL-C1" + n.slice(0, 2) + " " + n.slice(2) };
+            return f;
+          });
+        }).catch(function () { return []; });                     // optional layer: never block the main boundaries
+    }
+    return Promise.all([page(0), malibuWest()]).then(function (both) {
+      var all = both[0].concat(both[1]);
+      all = all.filter(function (f) { return inGreater(f.properties.zoneId, f.geometry); });
       refLayer.addData({ type: "FeatureCollection", features: all });
       refLayer.bringToBack();
       refLoaded = true;
@@ -300,7 +341,7 @@
     var addr = (c.attributes && c.attributes.Match_addr) || c.address || "";
     clearHighlight();
     if (addrMarker) map.removeLayer(addrMarker);
-    addrMarker = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 2, fillColor: "#0b5fff", fillOpacity: 1 }).addTo(map);
+    addrMarker = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 2, fillColor: "#ed5226", fillOpacity: 1 }).addTo(map);
     addrMarker.bindPopup(esc(addr));
 
     var rows = [], bounds = L.latLngBounds([ll]);
@@ -312,7 +353,7 @@
     });
     layersAt(refLayer, x, y).forEach(function (l) {       // permanent boundaries
       var id = l.feature.properties.zoneId;
-      l.setStyle({ color: "#0b5fff", weight: 4 }); highlighted.push(l);
+      l.setStyle({ color: "#ed5226", weight: 4 }); highlighted.push(l);
       bounds.extend(l.getBounds());
       if (rows.some(function (r) { return r.id === id; })) return;
       rows.push({ id: id, status: null });
@@ -330,7 +371,7 @@
     } else if (!refLoaded) {
       h += '<div>Zone boundaries are still loading. Try again in a moment.</div>';
     } else {
-      h += '<div>No zone found for this address. The boundaries here only cover zones that were under an alert in the January 2025 LA County fires, ' +
+      h += '<div>No zone found for this address. The boundaries here cover Topanga and the Greater Santa Monica Mountains, and may not include every zone, ' +
            'so your address may still be in a zone that is not included. Look it up on ' +
            '<a href="https://protect.genasys.com" target="_blank" rel="noopener">Genasys Protect</a>.</div>';
     }
@@ -445,12 +486,14 @@
         return;
       }
       emptyRetried = false; lastRawCount = raw.length;
-      var features = raw.filter(function (f) { return String((f.properties || {}).ZONE_ID || "").indexOf(LA_PREFIX) === 0; });
-      var topCount = features.filter(function (f) { return String(f.properties.ZONE_ID).indexOf("-TOP-") > -1; }).length;
+      var features = raw.filter(function (f) { var id = String((f.properties || {}).ZONE_ID || ""); return id.indexOf(LA_PREFIX) === 0 && inGreater(id, f.geometry); });
+      var topCount = features.filter(function (f) { return CORE_RE.test(String(f.properties.ZONE_ID)); }).length;
+      var wider = features.length - topCount;
       lastGoodAt = Date.now();
       render(features);
       setStatus(true, "Updated " + new Date(lastGoodAt).toLocaleTimeString() + " · " +
-        (topCount ? topCount + " active Topanga alert(s)" : "no active Topanga alerts in the feed"));
+        (topCount ? topCount + " active Topanga-area alert(s)" : "no active Topanga-area alerts in the feed") +
+        (wider ? " · " + wider + " in Greater Santa Monica Mountains" : ""));
     }).catch(function (err) {
       var since = lastGoodAt ? " Showing data from " + new Date(lastGoodAt).toLocaleTimeString() + "." : " No data loaded yet.";
       setStatus(false, "Could not refresh (" + err.message + ")." + since + " Will retry.");
@@ -469,6 +512,7 @@
   $("interval").addEventListener("change", schedule);
   $("refreshNow").addEventListener("click", refresh);
   $("goTopanga").addEventListener("click", function () { map.setView(TOPANGA_VIEW.center, TOPANGA_VIEW.zoom); });
+  $("goGreater").addEventListener("click", function () { map.fitBounds([[GREATER.s, GREATER.w], [GREATER.n, GREATER.e]]); });
   $("showRef").addEventListener("change", function () {
     if (this.checked) refLayer.addTo(map).bringToBack(); else map.removeLayer(refLayer);
   });
